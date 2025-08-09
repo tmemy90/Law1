@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>تحليل الأحكام القضائية</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            background-color: #f4f4f4;
+            margin: 0;
+            padding: 20px;
+            min-height: 100vh;
+        }
+        .container {
+            max-width: 800px;
+            width: 100%;
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 0 10px rgba(0, 0, 0, 0.1);
+            text-align: center;
+            margin: 0 auto;
+        }
+        h1 {
+            font-size: 2.5em;
+            font-weight: bold;
+            color: #333;
+            margin-bottom: 10px;
+        }
+        .credit {
+            font-size: 1.2em;
+            color: #555;
+            margin-bottom: 20px;
+        }
+        .x-link {
+            color: #007bff;
+            text-decoration: none;
+            font-weight: bold;
+        }
+        .x-link:hover {
+            text-decoration: underline;
+        }
+        input[type="file"] {
+            margin: 20px 0;
+            width: 100%;
+            padding: 10px;
+        }
+        textarea {
+            width: 100%;
+            height: 150px;
+            margin-bottom: 10px;
+            resize: vertical;
+            font-family: Arial, sans-serif;
+            padding: 10px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            box-sizing: border-box;
+        }
+        button {
+            padding: 8px 16px;
+            margin-left: 10px;
+            background-color: #007bff;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 1em;
+        }
+        button:hover {
+            background-color: #0056b3;
+        }
+        label {
+            font-weight: bold;
+            margin-bottom: 5px;
+            display: block;
+            text-align: right;
+        }
+        .loading {
+            display: none;
+            color: #007bff;
+            font-weight: bold;
+            text-align: center;
+            margin: 10px 0;
+        }
+        .progress {
+            width: 100%;
+            height: 20px;
+            background: #ddd;
+            position: relative;
+            display: none;
+            border-radius: 4px;
+            margin-bottom: 20px;
+        }
+        .progress-bar {
+            height: 100%;
+            background: #007bff;
+            width: 0;
+            transition: width 0.3s ease;
+            border-radius: 4px;
+        }
+        .error {
+            color: red;
+            display: none;
+            margin-bottom: 20px;
+            text-align: center;
+            font-weight: bold;
+        }
+        @media (max-width: 600px) {
+            .container {
+                padding: 15px;
+            }
+            h1 {
+                font-size: 1.8em;
+            }
+            .credit {
+                font-size: 1em;
+            }
+            button {
+                width: 100%;
+                margin: 10px 0;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>تحليل الأحكام القضائية</h1>
+        <p class="credit">تم عمل هذا النموذج بواسطة عبدالله القويفلي | <a class="x-link" href="https://x.com/tmemy" target="_blank">@tmemy</a></p>
+        <input type="file" id="pdfUpload" accept=".pdf">
+        <div class="progress" id="progress"><div class="progress-bar" id="progressBar"></div></div>
+        <p class="loading" id="loading">جارٍ التحليل...</p>
+        <p class="error" id="error"></p>
+        <div>
+            <label for="facts">الوقائع:</label>
+            <textarea id="facts" readonly></textarea>
+            <button onclick="copyText('facts')">نسخ</button>
+        </div>
+        <div>
+            <label for="reasons">الأسباب:</label>
+            <textarea id="reasons" readonly></textarea>
+            <button onclick="copyText('reasons')">نسخ</button>
+        </div>
+        <div>
+            <label for="legalOpinion">الرأي القانوني:</label>
+            <textarea id="legalOpinion" readonly></textarea>
+            <button onclick="copyText('legalOpinion')">نسخ</button>
+        </div>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.10.377/pdf.min.js"></script>
+    <script>
+        // إعداد مكتبة pdf.js
+        pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.10.377/pdf.worker.min.js';
+
+        // التعامل مع استيراد ملف PDF
+        document.getElementById('pdfUpload').addEventListener('change', async function(event) {
+            const file = event.target.files[0];
+            if (file && file.type === 'application/pdf') {
+                document.getElementById('loading').style.display = 'block';
+                document.getElementById('progress').style.display = 'block';
+                document.getElementById('error').style.display = 'none';
+                document.getElementById('facts').value = '';
+                document.getElementById('reasons').value = '';
+                document.getElementById('legalOpinion').value = '';
+                const reader = new FileReader();
+                reader.onload = async function(e) {
+                    try {
+                        const typedArray = new Uint8Array(e.target.result);
+                        const pdf = await pdfjsLib.getDocument(typedArray).promise;
+                        let text = '';
+                        const totalPages = pdf.numPages;
+
+                        // استخراج النصوص من جميع الصفحات مع تحديث شريط التقدم
+                        for (let i = 1; i <= totalPages; i++) {
+                            updateProgress((i / totalPages) * 50); // 50% لاستخراج النصوص
+                            const page = await pdf.getPage(i);
+                            const textContent = await page.getTextContent();
+                            text += textContent.items.map(item => item.str).join(' ') + '\n';
+                        }
+
+                        // إرسال النصوص إلى Hugging Face API للتحليل
+                        updateProgress(75); // 75% بعد استخراج النصوص
+                        const analysis = await analyzeTextWithHuggingFace(text);
+
+                        // عرض النتائج في مربعات النص
+                        updateProgress(100); // 100% عند الانتهاء
+                        document.getElementById('facts').value = analysis.facts || 'لم يتم العثور على وقائع';
+                        document.getElementById('reasons').value = analysis.reasons || 'لم يتم العثور على أسباب';
+                        document.getElementById('legalOpinion').value = analysis.legalOpinion || 'لم يتم العثور على رأي قانوني';
+                    } catch (error) {
+                        document.getElementById('error').style.display = 'block';
+                        document.getElementById('error').textContent = 'حدث خطأ أثناء معالجة الملف أو الاتصال بـ API: ' + error.message;
+                    } finally {
+                        document.getElementById('loading').style.display = 'none';
+                        document.getElementById('progress').style.display = 'none';
+                    }
+                };
+                reader.readAsArrayBuffer(file);
+            } else {
+                document.getElementById('error').style.display = 'block';
+                document.getElementById('error').textContent = 'يرجى اختيار ملف PDF صالح.';
+            }
+        });
+
+        // دالة لتحليل النصوص باستخدام Hugging Face API
+        async function analyzeTextWithHuggingFace(text) {
+            const API_KEY = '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';
+            const API_URL = 'https://api-inference.huggingface.co/models/aubmindlab/bert-base-arabertv2';
+
+            // تقسيم النص إلى أجزاء إذا كان طويلًا
+            const MAX_LENGTH = 2000;
+            const chunks = [];
+            for (let i = 0; i < text.length; i += MAX_LENGTH) {
+                chunks.push(text.slice(i, i + MAX_LENGTH));
+            }
+
+            let combinedResult = { facts: '', reasons: '', legalOpinion: '' };
+            for (let i = 0; i < chunks.length; i++) {
+                const prompt = `
+                    تحليل وثيقة قانونية باللغة العربية:
+                    - "facts": ملخص الوقائع (الأحداث، الأطراف، التواريخ) في 200 كلمة أو أقل.
+                    - "reasons": الأسباب القانونية أو التفسيرات المذكورة في 200 كلمة أو أقل.
+                    - "legalOpinion": الرأي القانوني المستخلص في 200 كلمة أو أقل.
+                    النص: ${chunks[i]}
+                    أرجع النتيجة بتنسيق JSON واضح.
+                `;
+
+                try {
+                    const response = await fetch(API_URL, {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'Authorization': `Bearer ${API_KEY}`
+                        },
+                        body: JSON.stringify({
+                            inputs: prompt,
+                            parameters: { max_length: 1000, temperature: 0.7 }
+                        })
+                    });
+
+                    if (!response.ok) {
+                        throw new Error(`فشل الاتصال بـ Hugging Face API: ${response.statusText}`);
+                    }
+
+                    const data = await response.json();
+                    let result;
+                    try {
+                        result = JSON.parse(data[0].generated_text || '{}');
+                    } catch (e) {
+                        // إذا لم يكن النص JSON، قم بمحاكاة استجابة
+                        result = {
+                            facts: data[0].generated_text?.slice(0, 200) || 'لم يتم العثور على وقائع',
+                            reasons: data[0].generated_text?.slice(200, 400) || 'لم يتم العثور على أسباب',
+                            legalOpinion: data[0].generated_text?.slice(400, 600) || 'لم يتم العثور على رأي قانوني'
+                        };
+                    }
+                    combinedResult.facts += (result.facts || '') + '\n';
+                    combinedResult.reasons += (result.reasons || '') + '\n';
+                    combinedResult.legalOpinion += (result.legalOpinion || '') + '\n';
+                } catch (error) {
+                    console.error('خطأ في تحليل النص:', error);
+                    throw error;
+                }
+            }
+            return combinedResult;
+        }
+
+        // دالة لتحديث شريط التقدم
+        function updateProgress(percent) {
+            document.getElementById('progressBar').style.width = `${percent}%`;
+        }
+
+        // دالة لنسخ النصوص
+        function copyText(elementId) {
+            const textarea = document.getElementById(elementId);
+            textarea.select();
+            document.execCommand('copy');
+            alert('تم نسخ النص!');
+        }
+    </script>
+</body>
+</html>
